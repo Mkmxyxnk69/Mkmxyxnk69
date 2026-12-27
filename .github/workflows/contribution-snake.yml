@@ -1,0 +1,56 @@
+name: Contribution snake
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/contribution-snake.yml']
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: contribution-snake
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out profile repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Generate the light and dark animations
+        uses: Platane/snk/svg-only@d8f6715049803e982ee5ff501b6b9b7d5deeb09b # v3.5.0
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            ${{ runner.temp }}/contribution-snake.svg?palette=github-light&color_snake=%230F766E
+            ${{ runner.temp }}/contribution-snake-dark.svg?palette=github-dark&color_snake=%2379F2C0
+
+      - name: Publish the updated animations
+        shell: bash
+        run: |
+          output_ref=refs/heads/snake-output
+          existing_ref=$(git ls-remote --heads origin "$output_ref")
+          if [[ -n "$existing_ref" ]]; then
+            git fetch origin "$output_ref:refs/remotes/origin/snake-output"
+            git switch --track origin/snake-output
+          else
+            git switch --orphan snake-output
+          fi
+          cp -- "$RUNNER_TEMP/contribution-snake.svg" "$RUNNER_TEMP/contribution-snake-dark.svg" .
+          git add -- contribution-snake.svg contribution-snake-dark.svg
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh contribution snake'
+          git push origin "HEAD:$output_ref"
